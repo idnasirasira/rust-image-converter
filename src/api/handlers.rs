@@ -32,22 +32,20 @@ pub async fn convert_single(
         
         if content_type.starts_with("image/") {
             let file_name = field.file_name().unwrap_or("image").to_string();
-
-            // Sanitize filename
-            if !filename::is_safe_filename(&file_name) {
-                return Err(AppError::BadRequest("Invalid filename".to_string()));
-            }
+            let file_name = filename::sanitize_filename(&file_name);
 
             let data = field.bytes().await?;
 
             info!("Processing single image: {} ({} bytes)", file_name, data.len());
 
-            // Acquire semaphore permit to limit concurrency
+            info!("Processing single image: {} ({} bytes)", file_name, data.len());
+            
+            // Concurrency limit
             let _permit = state.semaphore.acquire().await.map_err(|_| {
                 AppError::InternalError(anyhow::anyhow!("Semaphore closed"))
             })?;
 
-            // Offload CPU-intensive work to a blocking thread
+            // Blocking CPU task
             let quality = params.quality;
             let webp_data = tokio::task::spawn_blocking(move || {
                 processor::process_image_to_webp(&data, quality)
@@ -83,11 +81,7 @@ pub async fn convert_bulk(
         let content_type = field.content_type().unwrap_or("").to_string();
         if content_type.starts_with("image/") {
             let name = field.file_name().unwrap_or("unknown").to_string();
-            
-            // Sanitize filename
-             if !filename::is_safe_filename(&name) {
-                return Err(AppError::BadRequest("Invalid filename in batch".to_string()));
-            }
+            let name = filename::sanitize_filename(&name);
 
             let data = field.bytes().await?.to_vec();
             images.push(crate::core::batch::RawImage { name, data });
@@ -101,10 +95,7 @@ pub async fn convert_bulk(
 
     info!("Processing bulk batch of {} images", images.len());
 
-    // Acquire semaphore permit. 
-    // Note: This limits *batches*, not individual images in Rayon.
-    // Ideally we might want to semaphore *per image*, but since Rayon handles parallelism internally, 
-    // strictly limiting the number of *concurrent heavy tasks (batches)* is a good coarse-grained control.
+    // Limit concurrent batches
     let _permit = state.semaphore.acquire().await.map_err(|_| {
         AppError::InternalError(anyhow::anyhow!("Semaphore closed"))
     })?;

@@ -16,7 +16,7 @@ impl InMemoryZip {
     pub fn add_file(&mut self, filename: &str, content: &[u8]) -> Result<()> {
         let options = FileOptions::default()
             .compression_method(zip::CompressionMethod::Stored) // Faster, since WebP is already compressed
-            .unix_permissions(0o755);
+            .unix_permissions(0o644);
 
         self.writer.start_file(filename, options)
             .context("Failed to start file in zip")?;

@@ -1,14 +1,31 @@
 use std::path::Path;
 
-/// Checks if a filename is safe to use (prevents path traversal).
-///
-/// # Arguments
-/// * `filename` - The name of the file to check.
-///
-/// # Returns
-/// * `true` if safe, `false` otherwise.
-pub fn is_safe_filename(filename: &str) -> bool {
-    !filename.contains("..") && !filename.starts_with('/') && !filename.contains('\\')
+/// Sanitizes filename (alphanumeric, dots, dashes, underscores).
+/// Truncates to 255 chars and replaces invalid chars with '_'.
+pub fn sanitize_filename(filename: &str) -> String {
+    let sanitized: String = filename
+        .chars()
+        .map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
+        .collect();
+
+    // Default to "upload" if empty
+    let file_name = if sanitized.trim().is_empty() {
+        "upload".to_string()
+    } else {
+        sanitized
+    };
+    
+    // Replace ".." with "__" to prevent traversal
+    let safe_name = file_name.replace("..", "__");
+
+
+    // Truncate
+    let mut final_name = safe_name;
+    if final_name.len() > 255 {
+        final_name.truncate(255);
+    }
+    
+    final_name
 }
 
 /// Changes the file extension to .webp.

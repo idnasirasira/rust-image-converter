@@ -11,8 +11,7 @@ use std::sync::Arc;
 use tokio::sync::Semaphore;
 
 pub struct AppState {
-    // Semaphore to limit concurrent heavy image processing tasks
-    // This prevents CPU starvation and OOM
+    // Limits concurrent heavy tasks to prevent OOM
     pub semaphore: Arc<Semaphore>,
 }
 
