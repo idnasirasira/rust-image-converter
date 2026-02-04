@@ -37,8 +37,6 @@ pub async fn convert_single(
             let data = field.bytes().await?;
 
             info!("Processing single image: {} ({} bytes)", file_name, data.len());
-
-            info!("Processing single image: {} ({} bytes)", file_name, data.len());
             
             // Concurrency limit
             let _permit = state.semaphore.acquire().await.map_err(|_| {
@@ -51,7 +49,8 @@ pub async fn convert_single(
                 processor::process_image_to_webp(&data, quality)
             })
             .await
-            .map_err(|e| AppError::InternalError(e.into()))??;
+            .map_err(|e| AppError::InternalError(e.into()))?
+            .map_err(|e| AppError::BadRequest(format!("Failed to convert: {}", e)))?;
 
             let new_filename = filename::change_extension_to_webp(&file_name);
 

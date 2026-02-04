@@ -14,6 +14,7 @@ pub fn process_image_to_webp(image_data: &[u8], quality: f32) -> Result<Vec<u8>>
     // Decode with DoS limits
     let mut reader = image::io::Reader::new(std::io::Cursor::new(image_data));
     reader = reader.with_guessed_format().context("Failed to detect image format")?;
+    let format = reader.format();
 
     // Limit: 8Kres, 512MB mem
     let mut limits = image::io::Limits::default();
@@ -22,7 +23,9 @@ pub fn process_image_to_webp(image_data: &[u8], quality: f32) -> Result<Vec<u8>>
     limits.max_alloc = Some(512 * 1024 * 1024);
     reader.limits(limits);
 
-    let img = reader.decode().context("Failed to decode image")?;
+    let img = reader.decode().map_err(|e| {
+        anyhow::anyhow!("Failed to decode image ({:?}): {}", format, e)
+    })?;
 
     // Ensure RGBA8 format
     let rgba_image = img.into_rgba8();
