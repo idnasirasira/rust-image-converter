@@ -65,6 +65,7 @@ pub async fn convert_single(
 
 /// Handler for bulk image conversion
 pub async fn convert_bulk(
+    Query(params): Query<ConvertParams>,
     mut multipart: Multipart,
 ) -> Result<Response, AppError> {
 
@@ -97,6 +98,7 @@ pub async fn convert_bulk(
 
     // Process images in parallel using Rayon
     // We wrap this inside spawn_blocking so we don't block the Tokio runtime
+    let quality = params.quality;
     let result_zip_bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, AppError> {
         // Use rayon to process images in parallel
         // We need to move ownership of data into the parallel iterator
@@ -105,7 +107,7 @@ pub async fn convert_bulk(
         let processed_images: Vec<Result<(String, Vec<u8>), AppError>> = images
             .into_par_iter()
             .map(|img| {
-                let webp_data = processor::process_image_to_webp(&img.data, 80.0)
+                let webp_data = processor::process_image_to_webp(&img.data, quality)
                     .map_err(|e| AppError::InternalError(e))?; // Map processor error
                 
                 let new_name = Path::new(&img.name)

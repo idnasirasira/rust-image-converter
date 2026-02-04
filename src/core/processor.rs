@@ -1,5 +1,5 @@
 
-use std::io::Cursor;
+
 use anyhow::{Result, Context};
 
 /// Converts an image byte stream to WebP format.
@@ -10,20 +10,21 @@ use anyhow::{Result, Context};
 /// 
 /// # Returns
 /// * `Vec<u8>` - The encoded WebP image bytes
-pub fn process_image_to_webp(image_data: &[u8], _quality: f32) -> Result<Vec<u8>> {
+pub fn process_image_to_webp(image_data: &[u8], quality: f32) -> Result<Vec<u8>> {
     // 1. Decode the image (CPU intensive)
     let img = image::load_from_memory(image_data)
         .context("Failed to decode image from memory")?;
 
-    // 2. Encode to WebP (CPU intensive)
-    let mut webp_data = Vec::new();
-    let mut cursor = Cursor::new(&mut webp_data);
+    // Convert to RGBA8 to ensure consistent memory layout and owned data
+    // This allows us to hold onto the data while the encoder borrows it
+    let rgba_image = img.into_rgba8();
     
-    // We utilize the standard write_to which uses default settings.
-    // Quality control requires lower level encoder not fully exposed in the simple API
-    // without using specific codecs manually. For MVP, we stick to default.
-    img.write_to(&mut cursor, image::ImageOutputFormat::WebP)
-        .context("Failed to encode image to WebP")?;
+    let (width, height) = rgba_image.dimensions();
+    let encoder = webp::Encoder::from_rgba(rgba_image.as_raw(), width, height);
 
-    Ok(webp_data)
+    // Encode with quality (0.0 - 100.0)
+    let webp_memory = encoder.encode(quality);
+    
+    // Convert to owned Vec<u8>
+    Ok(webp_memory.to_vec())
 }

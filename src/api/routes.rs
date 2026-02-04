@@ -4,7 +4,7 @@ use axum::{
 };
 use tower_http::{
     cors::{Any, CorsLayer},
-    limit::RequestBodyLimitLayer,
+
     trace::TraceLayer,
 };
 use super::handlers;
@@ -21,7 +21,7 @@ pub fn app() -> Router {
         .route("/convert/single", post(handlers::convert_single))
         .route("/convert/bulk", post(handlers::convert_bulk))
         // Limit request body size to 50MB for now to prevent OOM
-        .layer(RequestBodyLimitLayer::new(50 * 1024 * 1024));
+        .layer(axum::extract::DefaultBodyLimit::max(50 * 1024 * 1024));
 
     Router::new()
         .route("/health", get(|| async { "OK" }))

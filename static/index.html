@@ -4,128 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>High-Performance WebP Converter</title>
-    <style>
-        :root {
-            --primary: #ff4b1f;
-            --primary-dark: #cc3c19;
-            --bg: #1a1a1a;
-            --card: #2d2d2d;
-            --text: #ffffff;
-            --text-secondary: #a0a0a0;
-        }
-
-        body {
-            font-family: 'Inter', system-ui, -apple-system, sans-serif;
-            background-color: var(--bg);
-            color: var(--text);
-            margin: 0;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 100vh;
-        }
-
-        .container {
-            width: 100%;
-            max-width: 600px;
-            padding: 2rem;
-            text-align: center;
-        }
-
-        h1 {
-            font-size: 2.5rem;
-            margin-bottom: 0.5rem;
-            background: linear-gradient(135deg, #ff4b1f, #ff9068);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        p {
-            color: var(--text-secondary);
-            margin-bottom: 2rem;
-        }
-
-        .drop-zone {
-            background-color: var(--card);
-            border: 2px dashed #404040;
-            border-radius: 12px;
-            padding: 3rem 2rem;
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-
-        .drop-zone:hover, .drop-zone.dragover {
-            border-color: var(--primary);
-            background-color: #333;
-        }
-
-        .drop-zone p {
-            margin: 1rem 0 0;
-            font-size: 1.1rem;
-            color: var(--text);
-        }
-
-        .drop-zone span {
-            font-size: 0.9rem;
-            color: var(--text-secondary);
-        }
-
-        #fileInput {
-            display: none;
-        }
-
-        .btn {
-            background: linear-gradient(135deg, var(--primary), #ff9068);
-            color: white;
-            border: none;
-            padding: 12px 24px;
-            border-radius: 8px;
-            font-size: 1rem;
-            font-weight: 600;
-            cursor: pointer;
-            margin-top: 1.5rem;
-            transition: transform 0.1s;
-        }
-
-        .btn:active {
-            transform: scale(0.98);
-        }
-
-        .btn:disabled {
-            opacity: 0.7;
-            cursor: not-allowed;
-        }
-
-        #status {
-            margin-top: 1.5rem;
-            font-size: 0.9rem;
-            min-height: 1.2em;
-        }
-
-        .file-list {
-            margin-top: 2rem;
-            text-align: left;
-        }
-
-        .file-item {
-            background: #333;
-            padding: 0.8rem;
-            margin-bottom: 0.5rem;
-            border-radius: 6px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 0.9rem;
-        }
-
-        .badge {
-            background: #404040;
-            padding: 2px 6px;
-            border-radius: 4px;
-            font-size: 0.75rem;
-            margin-left: 8px;
-        }
-    </style>
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <div class="container">
@@ -133,7 +12,7 @@
         <p>Ultra-fast, Server-side In-Memory Processing</p>
 
         <div class="drop-zone" id="dropZone">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary);">
+            <svg class="drop-zone-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="17 8 12 3 7 8"></polyline>
                 <line x1="12" y1="3" x2="12" y2="15"></line>
@@ -145,131 +24,18 @@
 
         <div id="fileList" class="file-list"></div>
 
+        <div class="control-group">
+            <label for="qualityRange" class="control-label">
+                <span>Compression Quality</span>
+                <span id="qualityValue" class="value-display">80%</span>
+            </label>
+            <input type="range" id="qualityRange" min="1" max="100" value="80" class="quality-range">
+        </div>
+
         <button id="convertBtn" class="btn" style="display: none;">Convert Now</button>
         <div id="status"></div>
     </div>
 
-    <script>
-        const dropZone = document.getElementById('dropZone');
-        const fileInput = document.getElementById('fileInput');
-        const convertBtn = document.getElementById('convertBtn');
-        const statusDiv = document.getElementById('status');
-        const fileListDiv = document.getElementById('fileList');
-
-        let selectedFiles = [];
-
-        // Drag & Drop Handlers
-        dropZone.addEventListener('click', () => fileInput.click());
-
-        dropZone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dropZone.classList.add('dragover');
-        });
-
-        dropZone.addEventListener('dragleave', () => {
-            dropZone.classList.remove('dragover');
-        });
-
-        dropZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            dropZone.classList.remove('dragover');
-            handleFiles(e.dataTransfer.files);
-        });
-
-        fileInput.addEventListener('change', (e) => {
-            handleFiles(e.target.files);
-        });
-
-        function handleFiles(files) {
-            selectedFiles = Array.from(files).filter(file => file.type.startsWith('image/'));
-            renderFileList();
-            
-            if (selectedFiles.length > 0) {
-                convertBtn.style.display = 'inline-block';
-                statusDiv.innerText = `${selectedFiles.length} file(s) selected`;
-            } else {
-                convertBtn.style.display = 'none';
-                statusDiv.innerText = 'No valid image files selected';
-            }
-        }
-
-        function renderFileList() {
-            fileListDiv.innerHTML = '';
-            selectedFiles.slice(0, 5).forEach(file => {
-                const div = document.createElement('div');
-                div.className = 'file-item';
-                div.innerHTML = `
-                    <span>
-                        ${file.name}
-                        <span class="badge">${(file.size / 1024).toFixed(1)} KB</span>
-                    </span>
-                `;
-                fileListDiv.appendChild(div);
-            });
-            if (selectedFiles.length > 5) {
-                const more = document.createElement('div');
-                more.style.textAlign = 'center';
-                more.style.color = '#a0a0a0';
-                more.style.fontSize = '0.8rem';
-                more.innerText = `...and ${selectedFiles.length - 5} more`;
-                fileListDiv.appendChild(more);
-            }
-        }
-
-        convertBtn.addEventListener('click', async () => {
-            if (selectedFiles.length === 0) return;
-
-            convertBtn.disabled = true;
-            statusDiv.innerText = 'Processing...';
-
-            const formData = new FormData();
-            
-            // Choose endpoint based on file count
-            const endpoint = selectedFiles.length === 1 ? '/api/convert/single' : '/api/convert/bulk';
-            
-            selectedFiles.forEach(file => {
-                formData.append(selectedFiles.length === 1 ? 'file' : 'files', file);
-            });
-
-            try {
-                const response = await fetch(endpoint, {
-                    method: 'POST',
-                    body: formData
-                });
-
-                if (!response.ok) {
-                    throw new Error('Conversion failed');
-                }
-
-                // Handle download
-                const blob = await response.blob();
-                const url = window.URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                
-                // Get filename from header or default
-                const contentDisp = response.headers.get('Content-Disposition');
-                let filename = 'converted.webp';
-                if (contentDisp && contentDisp.includes('filename=')) {
-                    filename = contentDisp.split('filename=')[1].replace(/"/g, '');
-                } else if (selectedFiles.length > 1) {
-                    filename = 'images_converted.zip';
-                }
-
-                a.download = filename;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                window.URL.revokeObjectURL(url);
-
-                statusDiv.innerText = 'Conversion successful! Download started.';
-            } catch (error) {
-                console.error(error);
-                statusDiv.innerText = 'Error occurred during conversion.';
-            } finally {
-                convertBtn.disabled = false;
-            }
-        });
-    </script>
+    <script src="script.js"></script>
 </body>
 </html>
