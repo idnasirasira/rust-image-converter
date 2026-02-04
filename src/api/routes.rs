@@ -1,7 +1,11 @@
 use axum::{
     routing::{get, post},
     Router,
+    response::{Response, IntoResponse},
+    http::StatusCode,
+    Json,
 };
+use serde_json::json;
 use tower_http::{
     cors::{Any, CorsLayer},
 
@@ -38,7 +42,8 @@ pub fn app(state: Arc<AppState>) -> Router {
         // Limit request body size to 50MB for now to prevent OOM
         .layer(axum::extract::DefaultBodyLimit::max(50 * 1024 * 1024))
         // Apply Rate Limiting
-        .layer(GovernorLayer { config: governor_conf });
+        .layer(GovernorLayer { config: governor_conf })
+        .layer(axum::middleware::map_response(handle_413_error));
 
     Router::new()
         .route("/health", get(|| async { "OK" }))
@@ -46,4 +51,17 @@ pub fn app(state: Arc<AppState>) -> Router {
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .with_state(state)
+}
+
+async fn handle_413_error(response: Response) -> Response {
+    if response.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(json!({
+                "error": "File upload exceeds the maximum allowed size of 50MB."
+            })),
+        )
+            .into_response();
+    }
+    response
 }
