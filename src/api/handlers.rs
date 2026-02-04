@@ -1,15 +1,15 @@
 use axum::{
-    extract::{Multipart, Query},
+    extract::{Multipart, Query, State},
     http::header,
     response::{IntoResponse, Response},
 };
 use serde::Deserialize;
-use std::path::Path;
-use tracing::{error, info};
-
-use crate::core::processor;
+use std::sync::Arc;
+use tracing::info;
 use crate::error::AppError;
-use crate::utils::archive::InMemoryZip;
+use crate::core::processor;
+use crate::utils::filename;
+use crate::AppState;
 
 #[derive(Deserialize)]
 pub struct ConvertParams {
@@ -23,18 +23,29 @@ fn default_quality() -> f32 {
 
 /// Handler for single image conversion
 pub async fn convert_single(
+    State(state): State<Arc<AppState>>,
     Query(params): Query<ConvertParams>,
     mut multipart: Multipart,
 ) -> Result<Response, AppError> {
     while let Some(field) = multipart.next_field().await? {
-        // We only process the first file field we find
         let content_type = field.content_type().unwrap_or("").to_string();
         
         if content_type.starts_with("image/") {
             let file_name = field.file_name().unwrap_or("image").to_string();
+
+            // Sanitize filename
+            if !filename::is_safe_filename(&file_name) {
+                return Err(AppError::BadRequest("Invalid filename".to_string()));
+            }
+
             let data = field.bytes().await?;
 
             info!("Processing single image: {} ({} bytes)", file_name, data.len());
+
+            // Acquire semaphore permit to limit concurrency
+            let _permit = state.semaphore.acquire().await.map_err(|_| {
+                AppError::InternalError(anyhow::anyhow!("Semaphore closed"))
+            })?;
 
             // Offload CPU-intensive work to a blocking thread
             let quality = params.quality;
@@ -44,13 +55,7 @@ pub async fn convert_single(
             .await
             .map_err(|e| AppError::InternalError(e.into()))??;
 
-            // Set simple filename change
-            let new_filename = Path::new(&file_name)
-                .with_extension("webp")
-                .file_name()
-                .unwrap()
-                .to_string_lossy()
-                .to_string();
+            let new_filename = filename::change_extension_to_webp(&file_name);
 
             return Ok((
                 [(header::CONTENT_TYPE, "image/webp"), 
@@ -65,27 +70,27 @@ pub async fn convert_single(
 
 /// Handler for bulk image conversion
 pub async fn convert_bulk(
+    State(state): State<Arc<AppState>>,
     Query(params): Query<ConvertParams>,
     mut multipart: Multipart,
 ) -> Result<Response, AppError> {
 
     let mut has_files = false;
 
-    // We collect all files first. 
-    // WARNING: In a real production system with huge uploads, strictly streaming or saving to temp disk might be safer.
-    // For "High Performance In-Memory" constraint, this holds everything in RAM.
-    struct ImageFile {
-        name: String,
-        data: Vec<u8>,
-    }
     let mut images = Vec::new();
 
     while let Some(field) = multipart.next_field().await? {
         let content_type = field.content_type().unwrap_or("").to_string();
         if content_type.starts_with("image/") {
             let name = field.file_name().unwrap_or("unknown").to_string();
+            
+            // Sanitize filename
+             if !filename::is_safe_filename(&name) {
+                return Err(AppError::BadRequest("Invalid filename in batch".to_string()));
+            }
+
             let data = field.bytes().await?.to_vec();
-            images.push(ImageFile { name, data });
+            images.push(crate::core::batch::RawImage { name, data });
             has_files = true;
         }
     }
@@ -96,48 +101,17 @@ pub async fn convert_bulk(
 
     info!("Processing bulk batch of {} images", images.len());
 
-    // Process images in parallel using Rayon
-    // We wrap this inside spawn_blocking so we don't block the Tokio runtime
+    // Acquire semaphore permit. 
+    // Note: This limits *batches*, not individual images in Rayon.
+    // Ideally we might want to semaphore *per image*, but since Rayon handles parallelism internally, 
+    // strictly limiting the number of *concurrent heavy tasks (batches)* is a good coarse-grained control.
+    let _permit = state.semaphore.acquire().await.map_err(|_| {
+        AppError::InternalError(anyhow::anyhow!("Semaphore closed"))
+    })?;
+
     let quality = params.quality;
-    let result_zip_bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, AppError> {
-        // Use rayon to process images in parallel
-        // We need to move ownership of data into the parallel iterator
-        use rayon::prelude::*;
-        
-        let processed_images: Vec<Result<(String, Vec<u8>), AppError>> = images
-            .into_par_iter()
-            .map(|img| {
-                let webp_data = processor::process_image_to_webp(&img.data, quality)
-                    .map_err(|e| AppError::InternalError(e))?; // Map processor error
-                
-                let new_name = Path::new(&img.name)
-                    .with_extension("webp")
-                    .file_name()
-                    .unwrap()
-                    .to_string_lossy()
-                    .to_string();
-                    
-                Ok((new_name, webp_data))
-            })
-            .collect();
-
-        // Write to zip sequentially (zip writer is not thread safe usually)
-        let mut zip = InMemoryZip::new();
-        for res in processed_images {
-            match res {
-                Ok((name, data)) => {
-                    zip.add_file(&name, &data)?;
-                },
-                Err(e) => {
-                    // Log error but maybe continue? Or fail whole batch?
-                    // For now, let's fail the batch if one fails, or we could skip.
-                    error!("Failed to process an image in batch: {}", e);
-                    return Err(e); 
-                }
-            }
-        }
-
-        Ok(zip.finish()?)
+    let result_zip_bytes = tokio::task::spawn_blocking(move || {
+        crate::core::batch::process_batch(images, quality)
     })
     .await
     .map_err(|e| AppError::InternalError(e.into()))??;

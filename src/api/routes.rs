@@ -9,7 +9,10 @@ use tower_http::{
 };
 use super::handlers;
 
-pub fn app() -> Router {
+use std::sync::Arc;
+use crate::AppState;
+
+pub fn app(state: Arc<AppState>) -> Router {
     // CORS configuration
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -28,4 +31,5 @@ pub fn app() -> Router {
         .nest("/api", api_routes)
         .layer(cors)
         .layer(TraceLayer::new_for_http())
+        .with_state(state)
 }
