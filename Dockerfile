@@ -12,8 +12,8 @@ COPY . .
 RUN cargo build --release
 
 # Runtime Stage
-# We use distroless/cc for a minimal image containing just libc and common CA certs
-FROM gcr.io/distroless/cc-debian12
+# Use Alpine to match the builder's musl libc environment
+FROM alpine:latest
 
 WORKDIR /app
 
